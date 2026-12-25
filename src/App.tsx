@@ -1,0 +1,524 @@
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { fetchFlights, fetchLocation } from './api';
+import { FlightDetailPanel } from './components/FlightDetailPanel';
+import { FlightMap } from './components/FlightMap';
+import { LandingView } from './components/LandingView';
+import { buildFlightsPath, parseRoute } from './routing';
+import type { DeviceLocation, ProcessedFlight, SortOption } from './types';
+import {
+  formatAltitude,
+  formatCoord,
+  formatDateForDaysAgo,
+  formatHeading,
+  formatTimeInZone,
+  processFlights,
+  sortFlights,
+} from './utils';
+
+export function App() {
+  const [pathname, setPathname] = useState<string>(() => window.location.pathname);
+
+  useEffect(() => {
+    const onPopState = () => setPathname(window.location.pathname);
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const route = useMemo(() => parseRoute(pathname), [pathname]);
+
+  const navigateToFlights = useCallback((locationId: string, daysAgo: number) => {
+    const nextPath = buildFlightsPath(locationId, daysAgo);
+    if (window.location.pathname !== nextPath) {
+      window.history.pushState({}, '', nextPath);
+      setPathname(nextPath);
+    }
+  }, []);
+
+  if (route.kind === 'home') {
+    return <LandingView onNavigate={navigateToFlights} />;
+  }
+
+  if (route.kind === 'invalid') {
+    return (
+      <LandingView
+        errorMessage={route.message}
+        rawPath={route.rawPath}
+        onNavigate={navigateToFlights}
+      />
+    );
+  }
+
+  return (
+    <TrackerView
+      locationId={route.locationId}
+      daysAgo={route.daysAgo}
+      onNavigate={navigateToFlights}
+    />
+  );
+}
+
+interface TrackerViewProps {
+  locationId: string;
+  daysAgo: number;
+  onNavigate: (locationId: string, daysAgo: number) => void;
+}
+
+function TrackerView({ locationId, daysAgo, onNavigate }: TrackerViewProps) {
+  const [location, setLocation] = useState<DeviceLocation | null>(null);
+  const [flights, setFlights] = useState<ProcessedFlight[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [locationError, setLocationError] = useState<string | null>(null);
+  const [flightsError, setFlightsError] = useState<string | null>(null);
+  const [reloadCounter, setReloadCounter] = useState(0);
+
+  const [locationInput, setLocationInput] = useState(locationId);
+  const [daysAgoInput, setDaysAgoInput] = useState(String(daysAgo));
+  const [inputError, setInputError] = useState<string | null>(null);
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortBy, setSortBy] = useState<SortOption>('firstSeenDesc');
+  const [selectedFlightId, setSelectedFlightId] = useState<string | null>(null);
+  const [selectedPositionIndex, setSelectedPositionIndex] = useState<number | null>(null);
+
+  const [showWaypoints, setShowWaypoints] = useState(true);
+  const [showLabels, setShowLabels] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [centerTrigger, setCenterTrigger] = useState(0);
+  const [fitAllTrigger, setFitAllTrigger] = useState(0);
+
+  useEffect(() => {
+    setLocationInput(locationId);
+    setDaysAgoInput(String(daysAgo));
+    setInputError(null);
+  }, [locationId, daysAgo]);
+
+  useEffect(() => {
+    document.title = `Flight Tracker — Location ${locationId} (${daysAgo === 0 ? 'Today' : `${daysAgo}d ago`})`;
+  }, [locationId, daysAgo]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let cancelled = false;
+
+    async function loadData() {
+      setLoading(true);
+      setLocationError(null);
+      setFlightsError(null);
+      setSelectedFlightId(null);
+      setSelectedPositionIndex(null);
+
+      const [locResult, flightsResult] = await Promise.allSettled([
+        fetchLocation(locationId, controller.signal),
+        fetchFlights(locationId, daysAgo, controller.signal),
+      ]);
+
+      if (cancelled) return;
+
+      if (locResult.status === 'fulfilled') {
+        if (locResult.value) {
+          setLocation(locResult.value);
+        } else {
+          setLocation(null);
+          setLocationError(`Location ${locationId} was not found.`);
+        }
+      } else {
+        setLocation(null);
+        setLocationError(
+          locResult.reason instanceof Error
+            ? `Failed to load location: ${locResult.reason.message}`
+            : 'Failed to load location.',
+        );
+      }
+
+      if (flightsResult.status === 'fulfilled') {
+        setFlights(processFlights(flightsResult.value));
+      } else {
+        setFlights([]);
+        setFlightsError(
+          flightsResult.reason instanceof Error
+            ? `Failed to load flights: ${flightsResult.reason.message}`
+            : 'Failed to load flights.',
+        );
+      }
+
+      setLoading(false);
+    }
+
+    void loadData();
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [locationId, daysAgo, reloadCounter]);
+
+  const filteredFlights = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const matched = q
+      ? flights.filter(
+          (f) =>
+            f.displayName.toLowerCase().includes(q) ||
+            f.flightNumber.toLowerCase().includes(q) ||
+            f.modeSCode.toLowerCase().includes(q),
+        )
+      : flights;
+    return sortFlights(matched, sortBy);
+  }, [flights, searchQuery, sortBy]);
+
+  const totalPositions = useMemo(
+    () => flights.reduce((sum, flight) => sum + flight.positions.length, 0),
+    [flights],
+  );
+
+  const selectedFlight = useMemo(
+    () => flights.find((f) => f.id === selectedFlightId) ?? null,
+    [flights, selectedFlightId],
+  );
+
+  const timeZone = location?.IanaTimeZone;
+  const queryDateLabel = useMemo(
+    () => formatDateForDaysAgo(daysAgo, timeZone),
+    [daysAgo, timeZone],
+  );
+
+  const handleSelectFlight = useCallback((flightId: string | null) => {
+    setSelectedFlightId((prev) => {
+      const next = prev === flightId ? null : flightId;
+      if (next !== prev) {
+        setSelectedPositionIndex(null);
+      }
+      return next;
+    });
+  }, []);
+
+  const handleSelectPosition = useCallback((flightId: string, positionIndex: number) => {
+    setSelectedFlightId(flightId);
+    setSelectedPositionIndex(positionIndex);
+  }, []);
+
+  function handleQuerySubmit(event: FormEvent) {
+    event.preventDefault();
+    const trimmedLoc = locationInput.trim();
+    const trimmedDays = daysAgoInput.trim() || '0';
+
+    if (!/^\d+$/.test(trimmedLoc)) {
+      setInputError('Location ID must be numeric.');
+      return;
+    }
+    if (!/^\d+$/.test(trimmedDays)) {
+      setInputError('Days ago must be a non-negative integer.');
+      return;
+    }
+
+    setInputError(null);
+    const parsedDays = Number.parseInt(trimmedDays, 10);
+    if (trimmedLoc === locationId && parsedDays === daysAgo) {
+      setReloadCounter((c) => c + 1);
+    } else {
+      onNavigate(trimmedLoc, parsedDays);
+    }
+  }
+
+  function stepDays(delta: number) {
+    const nextDays = Math.max(0, daysAgo + delta);
+    if (nextDays !== daysAgo) {
+      onNavigate(locationId, nextDays);
+    }
+  }
+
+  return (
+    <div className={`ft-shell ${sidebarOpen ? 'sidebar-open' : 'sidebar-closed'}`}>
+      <aside className="ft-sidebar" aria-label="Flight list and controls">
+        <header className="ft-sidebar-header">
+          <div className="ft-brand-row">
+            <a
+              href="/"
+              className="ft-brand"
+              onClick={(e) => {
+                e.preventDefault();
+                window.history.pushState({}, '', '/');
+                window.dispatchEvent(new PopStateEvent('popstate'));
+              }}
+            >
+              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+                <path
+                  d="M12 2L14.2 8.8L21 13.5V15.5L14.2 13.3L13.7 18.5L16.3 20.5V22L12 20.7L7.7 22V20.5L10.3 18.5L9.8 13.3L3 15.5V13.5L9.8 8.8L12 2Z"
+                  fill="currentColor"
+                />
+              </svg>
+              <span>Flight Tracker</span>
+            </a>
+            <button
+              type="button"
+              className="ft-icon-btn"
+              onClick={() => setReloadCounter((c) => c + 1)}
+              disabled={loading}
+              title="Refresh flight data"
+              aria-label="Refresh flight data"
+            >
+              &#x21bb;
+            </button>
+          </div>
+
+          <form onSubmit={handleQuerySubmit} className="ft-query-form">
+            <div className="ft-query-grid">
+              <label className="ft-field">
+                <span>Location ID</span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={locationInput}
+                  onChange={(e) => setLocationInput(e.target.value)}
+                  placeholder="166244"
+                />
+              </label>
+
+              <label className="ft-field">
+                <span>Days Ago</span>
+                <div className="ft-stepper">
+                  <button
+                    type="button"
+                    className="ft-stepper-btn"
+                    onClick={() => stepDays(1)}
+                    title="Previous day (older)"
+                    aria-label="Previous day"
+                  >
+                    &larr;
+                  </button>
+                  <input
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={daysAgoInput}
+                    onChange={(e) => setDaysAgoInput(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="ft-stepper-btn"
+                    onClick={() => stepDays(-1)}
+                    disabled={daysAgo <= 0}
+                    title="Next day (newer)"
+                    aria-label="Next day"
+                  >
+                    &rarr;
+                  </button>
+                </div>
+              </label>
+            </div>
+            {inputError && <p className="ft-inline-error">{inputError}</p>}
+            <button type="submit" className="ft-btn ft-btn-primary ft-btn-sm">
+              {loading ? 'Loading...' : 'Load Flights'}
+            </button>
+          </form>
+
+          <div className="ft-date-bar">
+            <span className="ft-date-label">
+              {daysAgo === 0 ? 'Today' : `${daysAgo} ${daysAgo === 1 ? 'day' : 'days'} ago`} &middot; {queryDateLabel}
+            </span>
+            {location && (
+              <span className="ft-tz-label" title={`${location.IanaTimeZone} (${location.WindowsTimeZone})`}>
+                {location.IanaTimeZone}
+              </span>
+            )}
+          </div>
+        </header>
+
+        <div className="ft-stats-strip">
+          <div className="ft-stat-chip">
+            <span className="ft-stat-num">{flights.length}</span>
+            <span className="ft-stat-caption">{flights.length === 1 ? 'Flight' : 'Flights'}</span>
+          </div>
+          <div className="ft-stat-chip">
+            <span className="ft-stat-num">{totalPositions}</span>
+            <span className="ft-stat-caption">{totalPositions === 1 ? 'Position' : 'Positions'}</span>
+          </div>
+          <div className="ft-stat-chip ft-stat-coords">
+            <span className="ft-stat-num ft-mono">
+              {location ? `${formatCoord(location.Latitude)}, ${formatCoord(location.Longitude)}` : '—'}
+            </span>
+            <span className="ft-stat-caption">Center</span>
+          </div>
+        </div>
+
+        {(locationError || flightsError) && (
+          <div className="ft-alerts">
+            {locationError && (
+              <div className="ft-alert ft-alert-warning" role="alert">
+                {locationError}
+              </div>
+            )}
+            {flightsError && (
+              <div className="ft-alert ft-alert-error" role="alert">
+                {flightsError}
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="ft-list-controls">
+          <input
+            type="search"
+            className="ft-search-input"
+            placeholder="Filter callsign or Mode S..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            aria-label="Filter flights"
+          />
+          <select
+            className="ft-sort-select"
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as SortOption)}
+            aria-label="Sort flights"
+          >
+            <option value="firstSeenDesc">Newest first</option>
+            <option value="firstSeenAsc">Oldest first</option>
+            <option value="flightNumber">Callsign A–Z</option>
+            <option value="maxAltitude">Highest altitude</option>
+          </select>
+        </div>
+
+        <div className="ft-flight-list" role="list">
+          {loading ? (
+            <div className="ft-empty-state">
+              <div className="ft-spinner" />
+              <p>Loading flights for location {locationId}...</p>
+            </div>
+          ) : filteredFlights.length === 0 ? (
+            <div className="ft-empty-state">
+              <p className="ft-empty-title">
+                {flights.length === 0 ? 'No flights recorded' : 'No matching flights'}
+              </p>
+              <p className="ft-empty-sub">
+                {flights.length === 0
+                  ? `No data returned for location ${locationId} (${daysAgo === 0 ? 'today' : `${daysAgo} days ago`}).`
+                  : 'Try clearing your filter query.'}
+              </p>
+            </div>
+          ) : (
+            filteredFlights.map((flight) => {
+              const isSelected = flight.id === selectedFlightId;
+              const latest = flight.latestPosition;
+              return (
+                <button
+                  key={flight.id}
+                  type="button"
+                  role="listitem"
+                  className={`ft-flight-card ${isSelected ? 'is-selected' : ''}`}
+                  onClick={() => handleSelectFlight(flight.id)}
+                >
+                  <div className="ft-flight-card-top">
+                    <span className="ft-flight-title">
+                      <span className="ft-swatch" style={{ backgroundColor: flight.color }} />
+                      <strong>{flight.displayName}</strong>
+                    </span>
+                    {flight.modeSCode && (
+                      <span className="ft-badge">{flight.modeSCode.toUpperCase()}</span>
+                    )}
+                  </div>
+                  <div className="ft-flight-card-meta">
+                    <span className="ft-mono">{formatTimeInZone(flight.firstSeenTimestamp, timeZone)}</span>
+                    <span>{flight.positions.length} pts</span>
+                    <span className="ft-mono">{formatAltitude(flight.maxAltitude)}</span>
+                    <span className="ft-mono">{latest ? formatHeading(latest.Heading) : '—'}</span>
+                  </div>
+                </button>
+              );
+            })
+          )}
+        </div>
+      </aside>
+
+      <main className="ft-map-stage">
+        <FlightMap
+          location={location}
+          flights={filteredFlights}
+          selectedFlightId={selectedFlightId}
+          selectedPositionIndex={selectedPositionIndex}
+          showWaypoints={showWaypoints}
+          showLabels={showLabels}
+          centerTrigger={centerTrigger}
+          fitAllTrigger={fitAllTrigger}
+          onSelectFlight={handleSelectFlight}
+          onSelectPosition={handleSelectPosition}
+        />
+
+        <div className="ft-map-toolbar" role="toolbar" aria-label="Map controls">
+          <button
+            type="button"
+            className="ft-tool-btn"
+            onClick={() => setSidebarOpen((open) => !open)}
+            title={sidebarOpen ? 'Collapse sidebar' : 'Expand sidebar'}
+          >
+            {sidebarOpen ? 'Hide Panel' : 'Show Panel'}
+          </button>
+          <button
+            type="button"
+            className="ft-tool-btn"
+            onClick={() => setCenterTrigger((c) => c + 1)}
+            disabled={!location}
+            title="Center map on receiver location"
+          >
+            Center Location
+          </button>
+          <button
+            type="button"
+            className="ft-tool-btn"
+            onClick={() => setFitAllTrigger((c) => c + 1)}
+            disabled={!location && flights.length === 0}
+            title="Fit all visible tracks"
+          >
+            Fit All
+          </button>
+          <label className="ft-toggle">
+            <input
+              type="checkbox"
+              checked={showWaypoints}
+              onChange={(e) => setShowWaypoints(e.target.checked)}
+            />
+            <span>Waypoints</span>
+          </label>
+          <label className="ft-toggle">
+            <input
+              type="checkbox"
+              checked={showLabels}
+              onChange={(e) => setShowLabels(e.target.checked)}
+            />
+            <span>Labels</span>
+          </label>
+          {selectedFlightId && (
+            <button
+              type="button"
+              className="ft-tool-btn ft-tool-btn-accent"
+              onClick={() => {
+                setSelectedFlightId(null);
+                setSelectedPositionIndex(null);
+              }}
+            >
+              Show All Flights
+            </button>
+          )}
+        </div>
+
+        {loading && (
+          <div className="ft-map-loading-pill" role="status">
+            <span className="ft-spinner ft-spinner-sm" />
+            Fetching flight data...
+          </div>
+        )}
+
+        {selectedFlight && (
+          <FlightDetailPanel
+            flight={selectedFlight}
+            timeZone={timeZone}
+            selectedPositionIndex={selectedPositionIndex}
+            onSelectPosition={(idx) => setSelectedPositionIndex(idx)}
+            onClose={() => {
+              setSelectedFlightId(null);
+              setSelectedPositionIndex(null);
+            }}
+          />
+        )}
+      </main>
+    </div>
+  );
+}
