@@ -1,6 +1,6 @@
 # Flight Tracker
 
-A single-page application (SPA) built with React, TypeScript, Vite, and Leaflet/OpenStreetMap for displaying recorded ADS-B flight tracks by location ID and days ago offset.
+A single-page application (SPA) built with React, TypeScript, Vite, and Leaflet/OpenStreetMap for displaying recorded ADS-B flight tracks by location ID and days ago offset.  Developed by using AntiGravity since I do not have a lot of experience with UI front-ends.
 
 ## URL Format
 

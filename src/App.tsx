@@ -80,7 +80,7 @@ function TrackerView({ locationId, daysAgo, onNavigate }: TrackerViewProps) {
   const [selectedFlightId, setSelectedFlightId] = useState<string | null>(null);
   const [selectedPositionIndex, setSelectedPositionIndex] = useState<number | null>(null);
 
-  const [showWaypoints, setShowWaypoints] = useState(true);
+  const [showWaypoints, setShowWaypoints] = useState(false);
   const [showLabels, setShowLabels] = useState(true);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [centerTrigger, setCenterTrigger] = useState(0);
