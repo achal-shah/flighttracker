@@ -335,6 +335,55 @@ body,
   border-color: var(--primary);
 }
 
+.ft-hour-control {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) 26px;
+  align-items: start;
+  gap: 6px;
+  padding-top: 5px;
+}
+
+.ft-hour-track-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.ft-hour-step-btn {
+  appearance: none;
+  width: 26px;
+  height: 26px;
+  margin-top: -5px;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  background: var(--surface-subtle);
+  color: var(--text-muted);
+  font-size: 1.05rem;
+  line-height: 1;
+  padding: 0 0 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.14s, color 0.14s, border-color 0.14s;
+}
+
+.ft-hour-step-btn:hover:not(:disabled) {
+  background: var(--border);
+  color: var(--text);
+}
+
+.ft-hour-step-btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.ft-hour-step-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
 .ft-hour-slider {
   -webkit-appearance: none;
   appearance: none;

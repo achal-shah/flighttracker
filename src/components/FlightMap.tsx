@@ -25,6 +25,15 @@ interface FlightMapProps {
 const FALLBACK_CENTER: [number, number] = [39.8283, -98.5795];
 const FALLBACK_ZOOM = 4;
 const LOCATION_ZOOM = 10;
+const DESCENT_THRESHOLD_FT = 100;
+
+function isDescendingFlight(flight: ProcessedFlight): boolean {
+  if (flight.positions.length < 2) return false;
+  const startAlt = flight.positions[0].Altitude;
+  const endAlt = flight.positions[flight.positions.length - 1].Altitude;
+  if (!Number.isFinite(startAlt) || !Number.isFinite(endAlt)) return false;
+  return startAlt - endAlt > DESCENT_THRESHOLD_FT;
+}
 
 function createAircraftIcon(color: string, heading: number, isSelected: boolean): L.DivIcon {
   const size = isSelected ? 30 : 24;
@@ -133,6 +142,7 @@ export function FlightMap({
       center: FALLBACK_CENTER,
       zoom: FALLBACK_ZOOM,
       zoomControl: false,
+      zoomSnap: 0.25,
     });
 
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -240,8 +250,10 @@ export function FlightMap({
       return;
     }
 
+    map.invalidateSize({ animate: false, pan: true });
     map.flyToBounds(L.latLngBounds(coords), {
-      padding: [48, 48],
+      paddingTopLeft: [24, 60],
+      paddingBottomRight: [24, 24],
       maxZoom: 14,
       duration: 0.6,
     });
@@ -268,6 +280,8 @@ export function FlightMap({
 
       const isSelected = flight.id === selectedFlightId;
       const isDimmed = hasSelection && !isSelected;
+      const shouldShowLabel = showLabels || isSelected;
+      const labelAtStart = shouldShowLabel && isDescendingFlight(flight);
       const latLngs: [number, number][] = flight.positions.map((p) => [p.Latitude, p.Longitude]);
 
       if (latLngs.length >= 2) {
@@ -319,6 +333,14 @@ export function FlightMap({
           L.DomEvent.stopPropagation(event);
           onSelectPositionRef.current(flight.id, 0);
         });
+        if (labelAtStart) {
+          startMarker.bindTooltip(escapeHtml(flight.displayName), {
+            permanent: true,
+            direction: 'right',
+            offset: [8, 0],
+            className: `ft-callsign-label ${isSelected ? 'is-selected' : ''}`,
+          });
+        }
         startMarker.addTo(layer);
       }
 
@@ -361,7 +383,7 @@ export function FlightMap({
         onSelectFlightRef.current(flight.id);
       });
 
-      if (showLabels || isSelected) {
+      if (shouldShowLabel && !labelAtStart) {
         aircraftMarker.bindTooltip(escapeHtml(flight.displayName), {
           permanent: true,
           direction: 'right',

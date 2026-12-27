@@ -141,7 +141,7 @@ function TrackerView({ locationId, daysAgo, onNavigate }: TrackerViewProps) {
     if (selectedHour === null) {
       setSliderHour(getCurrentHourInZone(location?.IanaTimeZone));
     }
-  }, [location?.IanaTimeZone, selectedHour]);
+  }, [location?.IanaTimeZone, selectedHour, reloadCounter]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -361,45 +361,69 @@ function TrackerView({ locationId, daysAgo, onNavigate }: TrackerViewProps) {
                   )}
                 </div>
               </div>
-              <input
-                id="ft-hour-slider"
-                type="range"
-                min={0}
-                max={23}
-                step={1}
-                value={sliderHour}
-                className="ft-hour-slider"
-                aria-label="Hour at location (24-hour clock)"
-                aria-valuetext={formatHourLabel(sliderHour)}
-                onChange={(e) => setSliderHour(Number.parseInt(e.target.value, 10))}
-                onPointerUp={(e) => commitHour(Number.parseInt(e.currentTarget.value, 10))}
-                onKeyUp={(e) => {
-                  if (
-                    e.key === 'ArrowLeft' ||
-                    e.key === 'ArrowRight' ||
-                    e.key === 'ArrowUp' ||
-                    e.key === 'ArrowDown' ||
-                    e.key === 'Home' ||
-                    e.key === 'End' ||
-                    e.key === 'PageUp' ||
-                    e.key === 'PageDown'
-                  ) {
-                    commitHour(Number.parseInt(e.currentTarget.value, 10));
-                  }
-                }}
-              />
-              <div className="ft-hour-ticks" aria-hidden="true">
-                {HOURS.map((h) => (
-                  <span
-                    key={h}
-                    className={`ft-hour-tick ${LABELED_HOURS.has(h) ? 'is-major' : ''} ${h === sliderHour ? 'is-active' : ''}`}
-                  >
-                    <span className="ft-hour-tick-mark" />
-                    {LABELED_HOURS.has(h) && (
-                      <span className="ft-hour-tick-num">{String(h).padStart(2, '0')}</span>
-                    )}
-                  </span>
-                ))}
+              <div className="ft-hour-control">
+                <button
+                  type="button"
+                  className="ft-hour-step-btn"
+                  onClick={() => commitHour(sliderHour - 1)}
+                  disabled={sliderHour <= 0}
+                  title="Previous hour"
+                  aria-label="Previous hour"
+                >
+                  &lsaquo;
+                </button>
+                <div className="ft-hour-track-wrap">
+                  <input
+                    id="ft-hour-slider"
+                    type="range"
+                    min={0}
+                    max={23}
+                    step={1}
+                    value={sliderHour}
+                    className="ft-hour-slider"
+                    aria-label="Hour at location (24-hour clock)"
+                    aria-valuetext={formatHourLabel(sliderHour)}
+                    onChange={(e) => setSliderHour(Number.parseInt(e.target.value, 10))}
+                    onPointerUp={(e) => commitHour(Number.parseInt(e.currentTarget.value, 10))}
+                    onKeyUp={(e) => {
+                      if (
+                        e.key === 'ArrowLeft' ||
+                        e.key === 'ArrowRight' ||
+                        e.key === 'ArrowUp' ||
+                        e.key === 'ArrowDown' ||
+                        e.key === 'Home' ||
+                        e.key === 'End' ||
+                        e.key === 'PageUp' ||
+                        e.key === 'PageDown'
+                      ) {
+                        commitHour(Number.parseInt(e.currentTarget.value, 10));
+                      }
+                    }}
+                  />
+                  <div className="ft-hour-ticks" aria-hidden="true">
+                    {HOURS.map((h) => (
+                      <span
+                        key={h}
+                        className={`ft-hour-tick ${LABELED_HOURS.has(h) ? 'is-major' : ''} ${h === sliderHour ? 'is-active' : ''}`}
+                      >
+                        <span className="ft-hour-tick-mark" />
+                        {LABELED_HOURS.has(h) && (
+                          <span className="ft-hour-tick-num">{String(h).padStart(2, '0')}</span>
+                        )}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="ft-hour-step-btn"
+                  onClick={() => commitHour(sliderHour + 1)}
+                  disabled={sliderHour >= 23}
+                  title="Next hour"
+                  aria-label="Next hour"
+                >
+                  &rsaquo;
+                </button>
               </div>
             </div>
             {inputError && <p className="ft-inline-error">{inputError}</p>}
