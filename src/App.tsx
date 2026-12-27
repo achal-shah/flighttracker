@@ -3,6 +3,7 @@ import { fetchFlights, fetchLocation } from './api';
 import { FlightDetailPanel } from './components/FlightDetailPanel';
 import { FlightMap } from './components/FlightMap';
 import { LandingView } from './components/LandingView';
+import { RegistrationFlag } from './components/RegistrationFlag';
 import { buildFlightsPath, parseRoute } from './routing';
 import type { DeviceLocation, ProcessedFlight, SortOption } from './types';
 import {
@@ -408,6 +409,7 @@ function TrackerView({ locationId, daysAgo, onNavigate }: TrackerViewProps) {
                 >
                   <div className="ft-flight-card-top">
                     <span className="ft-flight-title">
+                      <RegistrationFlag modeSCode={flight.modeSCode} />
                       <span className="ft-swatch" style={{ backgroundColor: flight.color }} />
                       <strong>{flight.displayName}</strong>
                     </span>
