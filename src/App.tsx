@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { fetchFlights, fetchLocation } from './api';
 import { FlightDetailPanel } from './components/FlightDetailPanel';
 import { FlightMap } from './components/FlightMap';
@@ -20,6 +20,7 @@ import {
 
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
 const LABELED_HOURS = new Set([0, 6, 12, 18, 23]);
+const AUTO_REFRESH_SECONDS = 60;
 
 export function App() {
   const [pathname, setPathname] = useState<string>(() => window.location.pathname);
@@ -83,6 +84,10 @@ function TrackerView({ locationId, daysAgo, onNavigate }: TrackerViewProps) {
   const [inputError, setInputError] = useState<string | null>(null);
   const [selectedHour, setSelectedHour] = useState<number | null>(null);
   const [sliderHour, setSliderHour] = useState<number>(() => new Date().getHours());
+  const [autoRefresh, setAutoRefresh] = useState(false);
+  const [autoRefreshSeconds, setAutoRefreshSeconds] = useState(AUTO_REFRESH_SECONDS);
+  const [autoRefreshTick, setAutoRefreshTick] = useState(0);
+  const lastAutoTickRef = useRef(0);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<SortOption>('firstSeenDesc');
@@ -141,30 +146,37 @@ function TrackerView({ locationId, daysAgo, onNavigate }: TrackerViewProps) {
     if (selectedHour === null) {
       setSliderHour(getCurrentHourInZone(location?.IanaTimeZone));
     }
-  }, [location?.IanaTimeZone, selectedHour, reloadCounter]);
+  }, [location?.IanaTimeZone, selectedHour, reloadCounter, autoRefreshTick]);
 
   useEffect(() => {
     const controller = new AbortController();
     let cancelled = false;
+    const isSilent = autoRefreshTick !== lastAutoTickRef.current;
+    lastAutoTickRef.current = autoRefreshTick;
 
     async function loadFlightsData() {
-      setLoading(true);
-      setFlightsError(null);
-      setSelectedFlightId(null);
-      setSelectedPositionIndex(null);
+      if (!isSilent) {
+        setLoading(true);
+        setFlightsError(null);
+        setSelectedFlightId(null);
+        setSelectedPositionIndex(null);
+      }
 
       try {
         const result = await fetchFlights(locationId, daysAgo, selectedHour, controller.signal);
         if (cancelled) return;
         setFlights(processFlights(result));
+        setFlightsError(null);
       } catch (err) {
         if (cancelled) return;
-        setFlights([]);
+        if (!isSilent) {
+          setFlights([]);
+        }
         setFlightsError(
           err instanceof Error ? `Failed to load flights: ${err.message}` : 'Failed to load flights.',
         );
       } finally {
-        if (!cancelled) {
+        if (!cancelled && !isSilent) {
           setLoading(false);
         }
       }
@@ -176,7 +188,40 @@ function TrackerView({ locationId, daysAgo, onNavigate }: TrackerViewProps) {
       cancelled = true;
       controller.abort();
     };
-  }, [locationId, daysAgo, selectedHour, reloadCounter]);
+  }, [locationId, daysAgo, selectedHour, reloadCounter, autoRefreshTick]);
+
+  useEffect(() => {
+    if (!autoRefresh) {
+      setAutoRefreshSeconds(AUTO_REFRESH_SECONDS);
+      return;
+    }
+
+    let remaining = AUTO_REFRESH_SECONDS;
+    setAutoRefreshSeconds(remaining);
+
+    const intervalId = window.setInterval(() => {
+      remaining -= 1;
+      if (remaining <= 0) {
+        remaining = AUTO_REFRESH_SECONDS;
+        setAutoRefreshSeconds(remaining);
+        if (!document.hidden) {
+          setSliderHour(getCurrentHourInZone(location?.IanaTimeZone));
+          if (daysAgo !== 0) {
+            setSelectedHour(null);
+            onNavigate(locationId, 0);
+          } else if (selectedHour !== null) {
+            setSelectedHour(null);
+          } else {
+            setAutoRefreshTick((t) => t + 1);
+          }
+        }
+      } else {
+        setAutoRefreshSeconds(remaining);
+      }
+    }, 1000);
+
+    return () => window.clearInterval(intervalId);
+  }, [autoRefresh, locationId, daysAgo, selectedHour, reloadCounter, location?.IanaTimeZone, onNavigate]);
 
   const filteredFlights = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -227,6 +272,18 @@ function TrackerView({ locationId, daysAgo, onNavigate }: TrackerViewProps) {
     setSliderHour(clamped);
     setSelectedHour((prev) => (prev === clamped ? prev : clamped));
   }, []);
+
+  const handleToggleAutoRefresh = useCallback(() => {
+    const next = !autoRefresh;
+    setAutoRefresh(next);
+    if (next) {
+      setSelectedHour(null);
+      setSliderHour(getCurrentHourInZone(timeZone));
+      if (daysAgo !== 0) {
+        onNavigate(locationId, 0);
+      }
+    }
+  }, [autoRefresh, timeZone, daysAgo, locationId, onNavigate]);
 
   const resetHourToNow = useCallback(() => {
     setSliderHour(getCurrentHourInZone(timeZone));
@@ -285,16 +342,32 @@ function TrackerView({ locationId, daysAgo, onNavigate }: TrackerViewProps) {
               </svg>
               <span>Flight Tracker</span>
             </a>
-            <button
-              type="button"
-              className="ft-icon-btn"
-              onClick={() => setReloadCounter((c) => c + 1)}
-              disabled={loading}
-              title="Refresh flight data"
-              aria-label="Refresh flight data"
-            >
-              &#x21bb;
-            </button>
+            <div className="ft-brand-actions">
+              <button
+                type="button"
+                className={`ft-auto-refresh-btn ${autoRefresh ? 'is-active' : ''}`}
+                aria-pressed={autoRefresh}
+                onClick={handleToggleAutoRefresh}
+                title={
+                  autoRefresh
+                    ? `Auto-refreshing today's latest hour (next in ${autoRefreshSeconds}s) — click to pause`
+                    : "Enable auto-refresh every 1 minute (resets to today's latest hour)"
+                }
+              >
+                <span className="ft-auto-dot" aria-hidden="true" />
+                <span>{autoRefresh ? `Auto ${autoRefreshSeconds}s` : 'Auto'}</span>
+              </button>
+              <button
+                type="button"
+                className="ft-icon-btn"
+                onClick={() => setReloadCounter((c) => c + 1)}
+                disabled={loading}
+                title="Refresh flight data"
+                aria-label="Refresh flight data"
+              >
+                &#x21bb;
+              </button>
+            </div>
           </div>
 
           <form onSubmit={handleQuerySubmit} className="ft-query-form">

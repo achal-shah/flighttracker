@@ -126,6 +126,7 @@ export function FlightMap({
   const tracksLayerRef = useRef<L.LayerGroup | null>(null);
   const highlightLayerRef = useRef<L.LayerGroup | null>(null);
   const lastCenteredLocationKeyRef = useRef<string | null>(null);
+  const lastFittedFlightIdRef = useRef<string | null>(null);
 
   const onSelectFlightRef = useRef(onSelectFlight);
   onSelectFlightRef.current = onSelectFlight;
@@ -396,13 +397,22 @@ export function FlightMap({
     }
   }, [flights, selectedFlightId, showWaypoints, showLabels, location?.IanaTimeZone]);
 
-  // Fit bounds when user selects a flight
+  // Fit bounds when user selects a flight (skip re-flying on background refreshes)
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !selectedFlightId) return;
+    if (!map) return;
+
+    if (!selectedFlightId) {
+      lastFittedFlightIdRef.current = null;
+      return;
+    }
+
+    if (lastFittedFlightIdRef.current === selectedFlightId) return;
 
     const flight = flights.find((f) => f.id === selectedFlightId);
     if (!flight || flight.positions.length === 0) return;
+
+    lastFittedFlightIdRef.current = selectedFlightId;
 
     if (flight.positions.length === 1) {
       const only = flight.positions[0];

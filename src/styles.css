@@ -200,6 +200,65 @@ body,
   color: var(--text);
 }
 
+.ft-brand-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ft-auto-refresh-btn {
+  appearance: none;
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  border-radius: 8px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: background 0.14s, color 0.14s, border-color 0.14s;
+}
+
+.ft-auto-refresh-btn:hover {
+  background: var(--surface-subtle);
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.ft-auto-refresh-btn.is-active {
+  background: #ecfdf5;
+  border-color: #6ee7b7;
+  color: #047857;
+}
+
+.ft-auto-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--border-strong);
+  flex-shrink: 0;
+}
+
+.ft-auto-refresh-btn.is-active .ft-auto-dot {
+  background: #10b981;
+  animation: ft-auto-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes ft-auto-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.4;
+  }
+}
+
 .ft-query-form {
   display: flex;
   flex-direction: column;
