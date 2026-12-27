@@ -11,10 +11,15 @@ import {
   formatCoord,
   formatDateForDaysAgo,
   formatHeading,
+  formatHourLabel,
   formatTimeInZone,
+  getCurrentHourInZone,
   processFlights,
   sortFlights,
 } from './utils';
+
+const HOURS = Array.from({ length: 24 }, (_, i) => i);
+const LABELED_HOURS = new Set([0, 6, 12, 18, 23]);
 
 export function App() {
   const [pathname, setPathname] = useState<string>(() => window.location.pathname);
@@ -51,6 +56,7 @@ export function App() {
 
   return (
     <TrackerView
+      key={route.locationId}
       locationId={route.locationId}
       daysAgo={route.daysAgo}
       onNavigate={navigateToFlights}
@@ -75,6 +81,8 @@ function TrackerView({ locationId, daysAgo, onNavigate }: TrackerViewProps) {
   const [locationInput, setLocationInput] = useState(locationId);
   const [daysAgoInput, setDaysAgoInput] = useState(String(daysAgo));
   const [inputError, setInputError] = useState<string | null>(null);
+  const [selectedHour, setSelectedHour] = useState<number | null>(null);
+  const [sliderHour, setSliderHour] = useState<number>(() => new Date().getHours());
 
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<SortOption>('firstSeenDesc');
@@ -101,57 +109,74 @@ function TrackerView({ locationId, daysAgo, onNavigate }: TrackerViewProps) {
     const controller = new AbortController();
     let cancelled = false;
 
-    async function loadData() {
-      setLoading(true);
+    async function loadLocationData() {
       setLocationError(null);
-      setFlightsError(null);
-      setSelectedFlightId(null);
-      setSelectedPositionIndex(null);
-
-      const [locResult, flightsResult] = await Promise.allSettled([
-        fetchLocation(locationId, controller.signal),
-        fetchFlights(locationId, daysAgo, controller.signal),
-      ]);
-
-      if (cancelled) return;
-
-      if (locResult.status === 'fulfilled') {
-        if (locResult.value) {
-          setLocation(locResult.value);
+      try {
+        const result = await fetchLocation(locationId, controller.signal);
+        if (cancelled) return;
+        if (result) {
+          setLocation(result);
         } else {
           setLocation(null);
           setLocationError(`Location ${locationId} was not found.`);
         }
-      } else {
+      } catch (err) {
+        if (cancelled) return;
         setLocation(null);
         setLocationError(
-          locResult.reason instanceof Error
-            ? `Failed to load location: ${locResult.reason.message}`
-            : 'Failed to load location.',
+          err instanceof Error ? `Failed to load location: ${err.message}` : 'Failed to load location.',
         );
       }
-
-      if (flightsResult.status === 'fulfilled') {
-        setFlights(processFlights(flightsResult.value));
-      } else {
-        setFlights([]);
-        setFlightsError(
-          flightsResult.reason instanceof Error
-            ? `Failed to load flights: ${flightsResult.reason.message}`
-            : 'Failed to load flights.',
-        );
-      }
-
-      setLoading(false);
     }
 
-    void loadData();
+    void loadLocationData();
 
     return () => {
       cancelled = true;
       controller.abort();
     };
-  }, [locationId, daysAgo, reloadCounter]);
+  }, [locationId, reloadCounter]);
+
+  useEffect(() => {
+    if (selectedHour === null) {
+      setSliderHour(getCurrentHourInZone(location?.IanaTimeZone));
+    }
+  }, [location?.IanaTimeZone, selectedHour]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let cancelled = false;
+
+    async function loadFlightsData() {
+      setLoading(true);
+      setFlightsError(null);
+      setSelectedFlightId(null);
+      setSelectedPositionIndex(null);
+
+      try {
+        const result = await fetchFlights(locationId, daysAgo, selectedHour, controller.signal);
+        if (cancelled) return;
+        setFlights(processFlights(result));
+      } catch (err) {
+        if (cancelled) return;
+        setFlights([]);
+        setFlightsError(
+          err instanceof Error ? `Failed to load flights: ${err.message}` : 'Failed to load flights.',
+        );
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
+
+    void loadFlightsData();
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [locationId, daysAgo, selectedHour, reloadCounter]);
 
   const filteredFlights = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -196,6 +221,17 @@ function TrackerView({ locationId, daysAgo, onNavigate }: TrackerViewProps) {
     setSelectedFlightId(flightId);
     setSelectedPositionIndex(positionIndex);
   }, []);
+
+  const commitHour = useCallback((hour: number) => {
+    const clamped = Math.max(0, Math.min(23, Math.round(hour)));
+    setSliderHour(clamped);
+    setSelectedHour((prev) => (prev === clamped ? prev : clamped));
+  }, []);
+
+  const resetHourToNow = useCallback(() => {
+    setSliderHour(getCurrentHourInZone(timeZone));
+    setSelectedHour(null);
+  }, [timeZone]);
 
   function handleQuerySubmit(event: FormEvent) {
     event.preventDefault();
@@ -306,6 +342,66 @@ function TrackerView({ locationId, daysAgo, onNavigate }: TrackerViewProps) {
                 </div>
               </label>
             </div>
+            <div className="ft-hour-field">
+              <div className="ft-hour-header">
+                <label htmlFor="ft-hour-slider" className="ft-hour-label">
+                  Hour
+                </label>
+                <div className="ft-hour-meta">
+                  <span className="ft-hour-value ft-mono">{formatHourLabel(sliderHour)}</span>
+                  {selectedHour !== null && (
+                    <button
+                      type="button"
+                      className="ft-hour-reset"
+                      onClick={resetHourToNow}
+                      title="Reset to current hour at location"
+                    >
+                      Now
+                    </button>
+                  )}
+                </div>
+              </div>
+              <input
+                id="ft-hour-slider"
+                type="range"
+                min={0}
+                max={23}
+                step={1}
+                value={sliderHour}
+                className="ft-hour-slider"
+                aria-label="Hour at location (24-hour clock)"
+                aria-valuetext={formatHourLabel(sliderHour)}
+                onChange={(e) => setSliderHour(Number.parseInt(e.target.value, 10))}
+                onPointerUp={(e) => commitHour(Number.parseInt(e.currentTarget.value, 10))}
+                onKeyUp={(e) => {
+                  if (
+                    e.key === 'ArrowLeft' ||
+                    e.key === 'ArrowRight' ||
+                    e.key === 'ArrowUp' ||
+                    e.key === 'ArrowDown' ||
+                    e.key === 'Home' ||
+                    e.key === 'End' ||
+                    e.key === 'PageUp' ||
+                    e.key === 'PageDown'
+                  ) {
+                    commitHour(Number.parseInt(e.currentTarget.value, 10));
+                  }
+                }}
+              />
+              <div className="ft-hour-ticks" aria-hidden="true">
+                {HOURS.map((h) => (
+                  <span
+                    key={h}
+                    className={`ft-hour-tick ${LABELED_HOURS.has(h) ? 'is-major' : ''} ${h === sliderHour ? 'is-active' : ''}`}
+                  >
+                    <span className="ft-hour-tick-mark" />
+                    {LABELED_HOURS.has(h) && (
+                      <span className="ft-hour-tick-num">{String(h).padStart(2, '0')}</span>
+                    )}
+                  </span>
+                ))}
+              </div>
+            </div>
             {inputError && <p className="ft-inline-error">{inputError}</p>}
             <button type="submit" className="ft-btn ft-btn-primary ft-btn-sm">
               {loading ? 'Loading...' : 'Load Flights'}
@@ -360,7 +456,7 @@ function TrackerView({ locationId, daysAgo, onNavigate }: TrackerViewProps) {
           <input
             type="search"
             className="ft-search-input"
-            placeholder="Filter callsign or Mode S..."
+            placeholder="Filter flight# or mode S..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             aria-label="Filter flights"

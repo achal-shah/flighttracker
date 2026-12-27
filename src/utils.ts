@@ -155,6 +155,32 @@ export function formatDateTimeInZone(isoString: string | null | undefined, timeZ
   }
 }
 
+export function getCurrentHourInZone(timeZone?: string): number {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: timeZone || undefined,
+      hour: 'numeric',
+      hourCycle: 'h23',
+    }).formatToParts(new Date());
+    const hourPart = parts.find((p) => p.type === 'hour')?.value;
+    const parsed = hourPart ? Number.parseInt(hourPart, 10) : Number.NaN;
+    if (Number.isInteger(parsed) && parsed >= 0 && parsed <= 23) {
+      return parsed;
+    }
+  } catch {
+    // Fall back to local hour if timezone is invalid.
+  }
+  return new Date().getHours();
+}
+
+export function formatHourLabel(hour: number): string {
+  const h = ((Math.floor(hour) % 24) + 24) % 24;
+  const h24 = `${String(h).padStart(2, '0')}:00`;
+  const suffix = h < 12 ? 'AM' : 'PM';
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h24} (${h12} ${suffix})`;
+}
+
 export function formatDateForDaysAgo(daysAgo: number, timeZone?: string): string {
   const target = new Date(Date.now() - daysAgo * 86_400_000);
   try {

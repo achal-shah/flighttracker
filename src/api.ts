@@ -55,9 +55,14 @@ export async function fetchLocation(
 export async function fetchFlights(
   locationId: string,
   daysAgo: number,
+  hour?: number | null,
   signal?: AbortSignal,
 ): Promise<FlightPayload[]> {
-  const url = `${API_BASE}/api/Flights/${encodeURIComponent(locationId)}/${encodeURIComponent(String(daysAgo))}`;
+  const base = `${API_BASE}/api/Flights/${encodeURIComponent(locationId)}/${encodeURIComponent(String(daysAgo))}`;
+  const url =
+    hour !== undefined && hour !== null
+      ? `${base}/${encodeURIComponent(String(hour))}`
+      : base;
   const data = await fetchJson<FlightPayload[] | null>(url, signal);
   return Array.isArray(data) ? data : [];
 }
