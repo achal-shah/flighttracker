@@ -400,18 +400,38 @@ function TrackerView({ locationId, daysAgo, onNavigate }: TrackerViewProps) {
               const isSelected = flight.id === selectedFlightId;
               const latest = flight.latestPosition;
               return (
-                <button
+                <div
                   key={flight.id}
-                  type="button"
                   role="listitem"
+                  tabIndex={0}
                   className={`ft-flight-card ${isSelected ? 'is-selected' : ''}`}
+                  aria-current={isSelected ? 'true' : undefined}
                   onClick={() => handleSelectFlight(flight.id)}
+                  onKeyDown={(e) => {
+                    if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                      e.preventDefault();
+                      handleSelectFlight(flight.id);
+                    }
+                  }}
                 >
                   <div className="ft-flight-card-top">
                     <span className="ft-flight-title">
                       <RegistrationFlag modeSCode={flight.modeSCode} />
                       <span className="ft-swatch" style={{ backgroundColor: flight.color }} />
-                      <strong>{flight.displayName}</strong>
+                      {flight.flightNumber ? (
+                        <a
+                          href={`https://www.flightaware.com/live/flight/${encodeURIComponent(flight.flightNumber.toUpperCase())}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="ft-flight-link"
+                          onClick={(e) => e.stopPropagation()}
+                          title={`Open ${flight.flightNumber.toUpperCase()} on FlightAware`}
+                        >
+                          {flight.displayName}
+                        </a>
+                      ) : (
+                        <strong>{flight.displayName}</strong>
+                      )}
                     </span>
                     {flight.modeSCode && (
                       <span className="ft-badge">{flight.modeSCode.toUpperCase()}</span>
@@ -423,7 +443,7 @@ function TrackerView({ locationId, daysAgo, onNavigate }: TrackerViewProps) {
                     <span className="ft-mono">{formatAltitude(flight.maxAltitude)}</span>
                     <span className="ft-mono">{latest ? formatHeading(latest.Heading) : '—'}</span>
                   </div>
-                </button>
+                </div>
               );
             })
           )}

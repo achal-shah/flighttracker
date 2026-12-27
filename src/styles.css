@@ -497,6 +497,23 @@ body,
   color: var(--text);
 }
 
+.ft-flight-card:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.ft-flight-link {
+  font-weight: 700;
+  color: inherit;
+  text-decoration: none;
+}
+
+.ft-flight-link:hover,
+.ft-flight-link:focus-visible {
+  color: var(--primary);
+  text-decoration: underline;
+}
+
 .ft-flight-card-meta {
   display: flex;
   flex-wrap: wrap;
