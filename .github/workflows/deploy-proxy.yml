@@ -1,0 +1,48 @@
+name: Deploy Flights Proxy Function
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'proxy/**'
+      - '.github/workflows/deploy-proxy.yml'
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  DOTNET_VERSION: '10.0.x'
+  PROXY_PROJECT_PATH: 'proxy/FlightTracker.Proxy.csproj'
+  PUBLISH_OUTPUT_PATH: 'proxy/publish'
+
+jobs:
+  build_and_deploy:
+    runs-on: ubuntu-latest
+    name: Build and Deploy Proxy
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Publish proxy
+        run: dotnet publish "${{ env.PROXY_PROJECT_PATH }}" --configuration Release --output "${{ env.PUBLISH_OUTPUT_PATH }}"
+
+      - name: Sign in to Azure (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZUREAPPSERVICE_CLIENTID_1F19CBF903054EC9A6D1AE2F14F151FB }}
+          tenant-id: ${{ secrets.AZUREAPPSERVICE_TENANTID_5CC3609029134F26AB8F06337FA945B0 }}
+          subscription-id: ${{ secrets.AZUREAPPSERVICE_SUBSCRIPTIONID_20328421039D4128A781BEE6C72F316E }}
+
+      - name: Deploy to Azure Functions
+        uses: Azure/functions-action@v1
+        with:
+          app-name: 'flightsapiproxy'
+          slot-name: 'Production'
+          package: ${{ env.PUBLISH_OUTPUT_PATH }}

@@ -1,0 +1,18 @@
+{
+  "IsEncrypted": false,
+  "Values": {
+    "AzureWebJobsStorage": "UseDevelopmentStorage=true",
+    "FUNCTIONS_WORKER_RUNTIME": "dotnet-isolated",
+    "FlightsApi__BaseUrl": "https://<your-flightsapi-app>.azurewebsites.net",
+    "FlightsApi__Scope": "api://<your-flightsapi-app-id-or-client-id>/.default",
+    "FlightsApi__ManagedIdentityClientId": "",
+    "FlightsApi__DisableAuth": "false",
+    "FlightsApi__TimeoutSeconds": "30",
+    "FlightsApi__LocationCacheSeconds": "300",
+    "FlightsApi__TodayFlightsCacheSeconds": "30",
+    "FlightsApi__HistoricalFlightsCacheSeconds": "300"
+  },
+  "Host": {
+    "LocalHttpPort": 7072
+  }
+}

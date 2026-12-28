@@ -70,6 +70,8 @@ npm run preview
 
 ## Deploying to the Cloud
 
+> **Production setup (Option 2 — SWA Standard + .NET Managed Identity proxy):** This repository includes `public/staticwebapp.config.json`, a standalone .NET 10 isolated proxy in [`proxy/`](proxy/README.md), and GitHub Actions workflows in `.github/workflows/`. See [`proxy/README.md`](proxy/README.md) for the full Managed Identity, SWA linking, and `tracks.flightspotter.org` setup steps.
+
 Because Vite produces static assets (`dist/`) and the API is a separate Azure Functions app (`flightsapi`), you have two main pieces to deploy and wire together.
 
 ### 1. Deploy the Backend API (`flightsapi`)
