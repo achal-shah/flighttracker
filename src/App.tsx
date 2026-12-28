@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { fetchFlights, fetchLocation } from './api';
 import { FlightDetailPanel } from './components/FlightDetailPanel';
 import { FlightMap } from './components/FlightMap';
 import { LandingView } from './components/LandingView';
+import { RegistrationFlag } from './components/RegistrationFlag';
 import { buildFlightsPath, parseRoute } from './routing';
 import type { DeviceLocation, ProcessedFlight, SortOption } from './types';
 import {
@@ -10,10 +11,16 @@ import {
   formatCoord,
   formatDateForDaysAgo,
   formatHeading,
+  formatHourLabel,
   formatTimeInZone,
+  getCurrentHourInZone,
   processFlights,
   sortFlights,
 } from './utils';
+
+const HOURS = Array.from({ length: 24 }, (_, i) => i);
+const LABELED_HOURS = new Set([0, 6, 12, 18, 23]);
+const AUTO_REFRESH_SECONDS = 60;
 
 export function App() {
   const [pathname, setPathname] = useState<string>(() => window.location.pathname);
@@ -50,6 +57,7 @@ export function App() {
 
   return (
     <TrackerView
+      key={route.locationId}
       locationId={route.locationId}
       daysAgo={route.daysAgo}
       onNavigate={navigateToFlights}
@@ -74,13 +82,19 @@ function TrackerView({ locationId, daysAgo, onNavigate }: TrackerViewProps) {
   const [locationInput, setLocationInput] = useState(locationId);
   const [daysAgoInput, setDaysAgoInput] = useState(String(daysAgo));
   const [inputError, setInputError] = useState<string | null>(null);
+  const [selectedHour, setSelectedHour] = useState<number | null>(null);
+  const [sliderHour, setSliderHour] = useState<number>(() => new Date().getHours());
+  const [autoRefresh, setAutoRefresh] = useState(false);
+  const [autoRefreshSeconds, setAutoRefreshSeconds] = useState(AUTO_REFRESH_SECONDS);
+  const [autoRefreshTick, setAutoRefreshTick] = useState(0);
+  const lastAutoTickRef = useRef(0);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<SortOption>('firstSeenDesc');
   const [selectedFlightId, setSelectedFlightId] = useState<string | null>(null);
   const [selectedPositionIndex, setSelectedPositionIndex] = useState<number | null>(null);
 
-  const [showWaypoints, setShowWaypoints] = useState(true);
+  const [showWaypoints, setShowWaypoints] = useState(false);
   const [showLabels, setShowLabels] = useState(true);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [centerTrigger, setCenterTrigger] = useState(0);
@@ -100,57 +114,114 @@ function TrackerView({ locationId, daysAgo, onNavigate }: TrackerViewProps) {
     const controller = new AbortController();
     let cancelled = false;
 
-    async function loadData() {
-      setLoading(true);
+    async function loadLocationData() {
       setLocationError(null);
-      setFlightsError(null);
-      setSelectedFlightId(null);
-      setSelectedPositionIndex(null);
-
-      const [locResult, flightsResult] = await Promise.allSettled([
-        fetchLocation(locationId, controller.signal),
-        fetchFlights(locationId, daysAgo, controller.signal),
-      ]);
-
-      if (cancelled) return;
-
-      if (locResult.status === 'fulfilled') {
-        if (locResult.value) {
-          setLocation(locResult.value);
+      try {
+        const result = await fetchLocation(locationId, controller.signal);
+        if (cancelled) return;
+        if (result) {
+          setLocation(result);
         } else {
           setLocation(null);
           setLocationError(`Location ${locationId} was not found.`);
         }
-      } else {
+      } catch (err) {
+        if (cancelled) return;
         setLocation(null);
         setLocationError(
-          locResult.reason instanceof Error
-            ? `Failed to load location: ${locResult.reason.message}`
-            : 'Failed to load location.',
+          err instanceof Error ? `Failed to load location: ${err.message}` : 'Failed to load location.',
         );
       }
-
-      if (flightsResult.status === 'fulfilled') {
-        setFlights(processFlights(flightsResult.value));
-      } else {
-        setFlights([]);
-        setFlightsError(
-          flightsResult.reason instanceof Error
-            ? `Failed to load flights: ${flightsResult.reason.message}`
-            : 'Failed to load flights.',
-        );
-      }
-
-      setLoading(false);
     }
 
-    void loadData();
+    void loadLocationData();
 
     return () => {
       cancelled = true;
       controller.abort();
     };
-  }, [locationId, daysAgo, reloadCounter]);
+  }, [locationId, reloadCounter]);
+
+  useEffect(() => {
+    if (selectedHour === null) {
+      setSliderHour(getCurrentHourInZone(location?.IanaTimeZone));
+    }
+  }, [location?.IanaTimeZone, selectedHour, reloadCounter, autoRefreshTick]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let cancelled = false;
+    const isSilent = autoRefreshTick !== lastAutoTickRef.current;
+    lastAutoTickRef.current = autoRefreshTick;
+
+    async function loadFlightsData() {
+      if (!isSilent) {
+        setLoading(true);
+        setFlightsError(null);
+        setSelectedFlightId(null);
+        setSelectedPositionIndex(null);
+      }
+
+      try {
+        const result = await fetchFlights(locationId, daysAgo, selectedHour, controller.signal);
+        if (cancelled) return;
+        setFlights(processFlights(result));
+        setFlightsError(null);
+      } catch (err) {
+        if (cancelled) return;
+        if (!isSilent) {
+          setFlights([]);
+        }
+        setFlightsError(
+          err instanceof Error ? `Failed to load flights: ${err.message}` : 'Failed to load flights.',
+        );
+      } finally {
+        if (!cancelled && !isSilent) {
+          setLoading(false);
+        }
+      }
+    }
+
+    void loadFlightsData();
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [locationId, daysAgo, selectedHour, reloadCounter, autoRefreshTick]);
+
+  useEffect(() => {
+    if (!autoRefresh) {
+      setAutoRefreshSeconds(AUTO_REFRESH_SECONDS);
+      return;
+    }
+
+    let remaining = AUTO_REFRESH_SECONDS;
+    setAutoRefreshSeconds(remaining);
+
+    const intervalId = window.setInterval(() => {
+      remaining -= 1;
+      if (remaining <= 0) {
+        remaining = AUTO_REFRESH_SECONDS;
+        setAutoRefreshSeconds(remaining);
+        if (!document.hidden) {
+          setSliderHour(getCurrentHourInZone(location?.IanaTimeZone));
+          if (daysAgo !== 0) {
+            setSelectedHour(null);
+            onNavigate(locationId, 0);
+          } else if (selectedHour !== null) {
+            setSelectedHour(null);
+          } else {
+            setAutoRefreshTick((t) => t + 1);
+          }
+        }
+      } else {
+        setAutoRefreshSeconds(remaining);
+      }
+    }, 1000);
+
+    return () => window.clearInterval(intervalId);
+  }, [autoRefresh, locationId, daysAgo, selectedHour, reloadCounter, location?.IanaTimeZone, onNavigate]);
 
   const filteredFlights = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -195,6 +266,29 @@ function TrackerView({ locationId, daysAgo, onNavigate }: TrackerViewProps) {
     setSelectedFlightId(flightId);
     setSelectedPositionIndex(positionIndex);
   }, []);
+
+  const commitHour = useCallback((hour: number) => {
+    const clamped = Math.max(0, Math.min(23, Math.round(hour)));
+    setSliderHour(clamped);
+    setSelectedHour((prev) => (prev === clamped ? prev : clamped));
+  }, []);
+
+  const handleToggleAutoRefresh = useCallback(() => {
+    const next = !autoRefresh;
+    setAutoRefresh(next);
+    if (next) {
+      setSelectedHour(null);
+      setSliderHour(getCurrentHourInZone(timeZone));
+      if (daysAgo !== 0) {
+        onNavigate(locationId, 0);
+      }
+    }
+  }, [autoRefresh, timeZone, daysAgo, locationId, onNavigate]);
+
+  const resetHourToNow = useCallback(() => {
+    setSliderHour(getCurrentHourInZone(timeZone));
+    setSelectedHour(null);
+  }, [timeZone]);
 
   function handleQuerySubmit(event: FormEvent) {
     event.preventDefault();
@@ -248,16 +342,32 @@ function TrackerView({ locationId, daysAgo, onNavigate }: TrackerViewProps) {
               </svg>
               <span>Flight Tracker</span>
             </a>
-            <button
-              type="button"
-              className="ft-icon-btn"
-              onClick={() => setReloadCounter((c) => c + 1)}
-              disabled={loading}
-              title="Refresh flight data"
-              aria-label="Refresh flight data"
-            >
-              &#x21bb;
-            </button>
+            <div className="ft-brand-actions">
+              <button
+                type="button"
+                className={`ft-auto-refresh-btn ${autoRefresh ? 'is-active' : ''}`}
+                aria-pressed={autoRefresh}
+                onClick={handleToggleAutoRefresh}
+                title={
+                  autoRefresh
+                    ? `Auto-refreshing today's latest hour (next in ${autoRefreshSeconds}s) — click to pause`
+                    : "Enable auto-refresh every 1 minute (resets to today's latest hour)"
+                }
+              >
+                <span className="ft-auto-dot" aria-hidden="true" />
+                <span>{autoRefresh ? `Auto ${autoRefreshSeconds}s` : 'Auto'}</span>
+              </button>
+              <button
+                type="button"
+                className="ft-icon-btn"
+                onClick={() => setReloadCounter((c) => c + 1)}
+                disabled={loading}
+                title="Refresh flight data"
+                aria-label="Refresh flight data"
+              >
+                &#x21bb;
+              </button>
+            </div>
           </div>
 
           <form onSubmit={handleQuerySubmit} className="ft-query-form">
@@ -304,6 +414,90 @@ function TrackerView({ locationId, daysAgo, onNavigate }: TrackerViewProps) {
                   </button>
                 </div>
               </label>
+            </div>
+            <div className="ft-hour-field">
+              <div className="ft-hour-header">
+                <label htmlFor="ft-hour-slider" className="ft-hour-label">
+                  Hour
+                </label>
+                <div className="ft-hour-meta">
+                  <span className="ft-hour-value ft-mono">{formatHourLabel(sliderHour)}</span>
+                  {selectedHour !== null && (
+                    <button
+                      type="button"
+                      className="ft-hour-reset"
+                      onClick={resetHourToNow}
+                      title="Reset to current hour at location"
+                    >
+                      Now
+                    </button>
+                  )}
+                </div>
+              </div>
+              <div className="ft-hour-control">
+                <button
+                  type="button"
+                  className="ft-hour-step-btn"
+                  onClick={() => commitHour(sliderHour - 1)}
+                  disabled={sliderHour <= 0}
+                  title="Previous hour"
+                  aria-label="Previous hour"
+                >
+                  &lsaquo;
+                </button>
+                <div className="ft-hour-track-wrap">
+                  <input
+                    id="ft-hour-slider"
+                    type="range"
+                    min={0}
+                    max={23}
+                    step={1}
+                    value={sliderHour}
+                    className="ft-hour-slider"
+                    aria-label="Hour at location (24-hour clock)"
+                    aria-valuetext={formatHourLabel(sliderHour)}
+                    onChange={(e) => setSliderHour(Number.parseInt(e.target.value, 10))}
+                    onPointerUp={(e) => commitHour(Number.parseInt(e.currentTarget.value, 10))}
+                    onKeyUp={(e) => {
+                      if (
+                        e.key === 'ArrowLeft' ||
+                        e.key === 'ArrowRight' ||
+                        e.key === 'ArrowUp' ||
+                        e.key === 'ArrowDown' ||
+                        e.key === 'Home' ||
+                        e.key === 'End' ||
+                        e.key === 'PageUp' ||
+                        e.key === 'PageDown'
+                      ) {
+                        commitHour(Number.parseInt(e.currentTarget.value, 10));
+                      }
+                    }}
+                  />
+                  <div className="ft-hour-ticks" aria-hidden="true">
+                    {HOURS.map((h) => (
+                      <span
+                        key={h}
+                        className={`ft-hour-tick ${LABELED_HOURS.has(h) ? 'is-major' : ''} ${h === sliderHour ? 'is-active' : ''}`}
+                      >
+                        <span className="ft-hour-tick-mark" />
+                        {LABELED_HOURS.has(h) && (
+                          <span className="ft-hour-tick-num">{String(h).padStart(2, '0')}</span>
+                        )}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="ft-hour-step-btn"
+                  onClick={() => commitHour(sliderHour + 1)}
+                  disabled={sliderHour >= 23}
+                  title="Next hour"
+                  aria-label="Next hour"
+                >
+                  &rsaquo;
+                </button>
+              </div>
             </div>
             {inputError && <p className="ft-inline-error">{inputError}</p>}
             <button type="submit" className="ft-btn ft-btn-primary ft-btn-sm">
@@ -359,7 +553,7 @@ function TrackerView({ locationId, daysAgo, onNavigate }: TrackerViewProps) {
           <input
             type="search"
             className="ft-search-input"
-            placeholder="Filter callsign or Mode S..."
+            placeholder="Filter flight# or mode S..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             aria-label="Filter flights"
@@ -399,17 +593,38 @@ function TrackerView({ locationId, daysAgo, onNavigate }: TrackerViewProps) {
               const isSelected = flight.id === selectedFlightId;
               const latest = flight.latestPosition;
               return (
-                <button
+                <div
                   key={flight.id}
-                  type="button"
                   role="listitem"
+                  tabIndex={0}
                   className={`ft-flight-card ${isSelected ? 'is-selected' : ''}`}
+                  aria-current={isSelected ? 'true' : undefined}
                   onClick={() => handleSelectFlight(flight.id)}
+                  onKeyDown={(e) => {
+                    if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                      e.preventDefault();
+                      handleSelectFlight(flight.id);
+                    }
+                  }}
                 >
                   <div className="ft-flight-card-top">
                     <span className="ft-flight-title">
+                      <RegistrationFlag modeSCode={flight.modeSCode} />
                       <span className="ft-swatch" style={{ backgroundColor: flight.color }} />
-                      <strong>{flight.displayName}</strong>
+                      {flight.flightNumber ? (
+                        <a
+                          href={`https://www.flightaware.com/live/flight/${encodeURIComponent(flight.flightNumber.toUpperCase())}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="ft-flight-link"
+                          onClick={(e) => e.stopPropagation()}
+                          title={`Open ${flight.flightNumber.toUpperCase()} on FlightAware`}
+                        >
+                          {flight.displayName}
+                        </a>
+                      ) : (
+                        <strong>{flight.displayName}</strong>
+                      )}
                     </span>
                     {flight.modeSCode && (
                       <span className="ft-badge">{flight.modeSCode.toUpperCase()}</span>
@@ -421,7 +636,7 @@ function TrackerView({ locationId, daysAgo, onNavigate }: TrackerViewProps) {
                     <span className="ft-mono">{formatAltitude(flight.maxAltitude)}</span>
                     <span className="ft-mono">{latest ? formatHeading(latest.Heading) : '—'}</span>
                   </div>
-                </button>
+                </div>
               );
             })
           )}

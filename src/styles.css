@@ -200,6 +200,65 @@ body,
   color: var(--text);
 }
 
+.ft-brand-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ft-auto-refresh-btn {
+  appearance: none;
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  border-radius: 8px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: background 0.14s, color 0.14s, border-color 0.14s;
+}
+
+.ft-auto-refresh-btn:hover {
+  background: var(--surface-subtle);
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.ft-auto-refresh-btn.is-active {
+  background: #ecfdf5;
+  border-color: #6ee7b7;
+  color: #047857;
+}
+
+.ft-auto-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--border-strong);
+  flex-shrink: 0;
+}
+
+.ft-auto-refresh-btn.is-active .ft-auto-dot {
+  background: #10b981;
+  animation: ft-auto-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes ft-auto-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.4;
+  }
+}
+
 .ft-query-form {
   display: flex;
   flex-direction: column;
@@ -280,6 +339,213 @@ body,
 .ft-stepper-btn:disabled {
   opacity: 0.4;
   cursor: not-allowed;
+}
+
+.ft-hour-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 2px;
+}
+
+.ft-hour-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ft-hour-label {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.ft-hour-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ft-hour-value {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.ft-hour-reset {
+  appearance: none;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-subtle);
+  color: var(--primary);
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  cursor: pointer;
+  line-height: 1.3;
+  transition: background 0.14s, border-color 0.14s;
+}
+
+.ft-hour-reset:hover {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+}
+
+.ft-hour-control {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) 26px;
+  align-items: start;
+  gap: 6px;
+  padding-top: 5px;
+}
+
+.ft-hour-track-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.ft-hour-step-btn {
+  appearance: none;
+  width: 26px;
+  height: 26px;
+  margin-top: -5px;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  background: var(--surface-subtle);
+  color: var(--text-muted);
+  font-size: 1.05rem;
+  line-height: 1;
+  padding: 0 0 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.14s, color 0.14s, border-color 0.14s;
+}
+
+.ft-hour-step-btn:hover:not(:disabled) {
+  background: var(--border);
+  color: var(--text);
+}
+
+.ft-hour-step-btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.ft-hour-step-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.ft-hour-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 16px;
+  background: transparent;
+  margin: 0;
+  cursor: pointer;
+}
+
+.ft-hour-slider:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.ft-hour-slider::-webkit-slider-runnable-track {
+  height: 4px;
+  background: var(--border-strong);
+  border-radius: 999px;
+}
+
+.ft-hour-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--primary);
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.3);
+  margin-top: -5px;
+  transition: transform 0.12s ease;
+}
+
+.ft-hour-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+}
+
+.ft-hour-slider::-moz-range-track {
+  height: 4px;
+  background: var(--border-strong);
+  border-radius: 999px;
+}
+
+.ft-hour-slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--primary);
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.3);
+  transition: transform 0.12s ease;
+}
+
+.ft-hour-slider::-moz-range-thumb:hover {
+  transform: scale(1.12);
+}
+
+.ft-hour-ticks {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 7px;
+  margin-top: -2px;
+  user-select: none;
+}
+
+.ft-hour-tick {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 0;
+}
+
+.ft-hour-tick-mark {
+  width: 1px;
+  height: 4px;
+  background: var(--border-strong);
+}
+
+.ft-hour-tick.is-major .ft-hour-tick-mark {
+  height: 7px;
+  background: var(--text-subtle);
+}
+
+.ft-hour-tick.is-active .ft-hour-tick-mark {
+  width: 2px;
+  height: 8px;
+  background: var(--primary);
+}
+
+.ft-hour-tick-num {
+  margin-top: 2px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.62rem;
+  color: var(--text-subtle);
+  line-height: 1;
+}
+
+.ft-hour-tick.is-active .ft-hour-tick-num {
+  color: var(--primary);
+  font-weight: 700;
 }
 
 .ft-btn {
@@ -497,12 +763,39 @@ body,
   color: var(--text);
 }
 
+.ft-flight-card:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.ft-flight-link {
+  font-weight: 700;
+  color: inherit;
+  text-decoration: none;
+}
+
+.ft-flight-link:hover,
+.ft-flight-link:focus-visible {
+  color: var(--primary);
+  text-decoration: underline;
+}
+
 .ft-flight-card-meta {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   font-size: 0.74rem;
   color: var(--text-muted);
+}
+
+.ft-flag-icon {
+  width: 16px;
+  height: 12px;
+  object-fit: cover;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.12);
+  flex-shrink: 0;
+  display: block;
 }
 
 .ft-swatch {

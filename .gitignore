@@ -20,3 +20,9 @@ yarn-error.log*
 .idea/
 .DS_Store
 Thumbs.db
+
+# .NET proxy build & local secrets
+proxy/bin/
+proxy/obj/
+proxy/local.settings.json
+!proxy/local.settings.example.json

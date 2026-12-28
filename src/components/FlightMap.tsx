@@ -25,6 +25,15 @@ interface FlightMapProps {
 const FALLBACK_CENTER: [number, number] = [39.8283, -98.5795];
 const FALLBACK_ZOOM = 4;
 const LOCATION_ZOOM = 10;
+const DESCENT_THRESHOLD_FT = 100;
+
+function isDescendingFlight(flight: ProcessedFlight): boolean {
+  if (flight.positions.length < 2) return false;
+  const startAlt = flight.positions[0].Altitude;
+  const endAlt = flight.positions[flight.positions.length - 1].Altitude;
+  if (!Number.isFinite(startAlt) || !Number.isFinite(endAlt)) return false;
+  return startAlt - endAlt > DESCENT_THRESHOLD_FT;
+}
 
 function createAircraftIcon(color: string, heading: number, isSelected: boolean): L.DivIcon {
   const size = isSelected ? 30 : 24;
@@ -117,6 +126,7 @@ export function FlightMap({
   const tracksLayerRef = useRef<L.LayerGroup | null>(null);
   const highlightLayerRef = useRef<L.LayerGroup | null>(null);
   const lastCenteredLocationKeyRef = useRef<string | null>(null);
+  const lastFittedFlightIdRef = useRef<string | null>(null);
 
   const onSelectFlightRef = useRef(onSelectFlight);
   onSelectFlightRef.current = onSelectFlight;
@@ -133,6 +143,7 @@ export function FlightMap({
       center: FALLBACK_CENTER,
       zoom: FALLBACK_ZOOM,
       zoomControl: false,
+      zoomSnap: 0.25,
     });
 
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -154,7 +165,16 @@ export function FlightMap({
 
     mapRef.current = map;
 
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => {
+            map.invalidateSize({ animate: false, pan: true });
+          })
+        : null;
+    resizeObserver?.observe(container);
+
     return () => {
+      resizeObserver?.disconnect();
       map.remove();
       mapRef.current = null;
       locationLayerRef.current = null;
@@ -231,8 +251,10 @@ export function FlightMap({
       return;
     }
 
+    map.invalidateSize({ animate: false, pan: true });
     map.flyToBounds(L.latLngBounds(coords), {
-      padding: [48, 48],
+      paddingTopLeft: [24, 60],
+      paddingBottomRight: [24, 24],
       maxZoom: 14,
       duration: 0.6,
     });
@@ -259,6 +281,8 @@ export function FlightMap({
 
       const isSelected = flight.id === selectedFlightId;
       const isDimmed = hasSelection && !isSelected;
+      const shouldShowLabel = showLabels || isSelected;
+      const labelAtStart = shouldShowLabel && isDescendingFlight(flight);
       const latLngs: [number, number][] = flight.positions.map((p) => [p.Latitude, p.Longitude]);
 
       if (latLngs.length >= 2) {
@@ -310,6 +334,14 @@ export function FlightMap({
           L.DomEvent.stopPropagation(event);
           onSelectPositionRef.current(flight.id, 0);
         });
+        if (labelAtStart) {
+          startMarker.bindTooltip(escapeHtml(flight.displayName), {
+            permanent: true,
+            direction: 'right',
+            offset: [8, 0],
+            className: `ft-callsign-label ${isSelected ? 'is-selected' : ''}`,
+          });
+        }
         startMarker.addTo(layer);
       }
 
@@ -352,7 +384,7 @@ export function FlightMap({
         onSelectFlightRef.current(flight.id);
       });
 
-      if (showLabels || isSelected) {
+      if (shouldShowLabel && !labelAtStart) {
         aircraftMarker.bindTooltip(escapeHtml(flight.displayName), {
           permanent: true,
           direction: 'right',
@@ -365,13 +397,22 @@ export function FlightMap({
     }
   }, [flights, selectedFlightId, showWaypoints, showLabels, location?.IanaTimeZone]);
 
-  // Fit bounds when user selects a flight
+  // Fit bounds when user selects a flight (skip re-flying on background refreshes)
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !selectedFlightId) return;
+    if (!map) return;
+
+    if (!selectedFlightId) {
+      lastFittedFlightIdRef.current = null;
+      return;
+    }
+
+    if (lastFittedFlightIdRef.current === selectedFlightId) return;
 
     const flight = flights.find((f) => f.id === selectedFlightId);
     if (!flight || flight.positions.length === 0) return;
+
+    lastFittedFlightIdRef.current = selectedFlightId;
 
     if (flight.positions.length === 1) {
       const only = flight.positions[0];

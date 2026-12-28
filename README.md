@@ -1,6 +1,6 @@
 # Flight Tracker
 
-A single-page application (SPA) built with React, TypeScript, Vite, and Leaflet/OpenStreetMap for displaying recorded ADS-B flight tracks by location ID and days ago offset.
+A single-page application (SPA) built with React, TypeScript, Vite, and Leaflet/OpenStreetMap for displaying recorded ADS-B flight tracks by location ID and days ago offset.  Developed by using AntiGravity since I do not have a lot of experience with UI front-ends.
 
 ## URL Format
 
@@ -69,6 +69,8 @@ npm run preview
 - **Local Verification**: Verified live against `http://localhost:7071` for `/Flights/166244/7` (flight `N61677` / `A80875`, 2 positions, OpenStreetMap tiles, receiver marker centered at `47.62969, -122.09414`, `America/Los_Angeles`, detail panel & waypoint popup interaction), `/Flights/166244` (defaults to `Days Ago = 0`), and `/`. Production build (`tsc -b && vite build`) passes cleanly. Note: the final `bottom: 66px` spacing tweak was verified via build only, not re-checked in the browser.
 
 ## Deploying to the Cloud
+
+> **Production setup (Option 2 — SWA Standard + .NET Managed Identity proxy):** This repository includes `public/staticwebapp.config.json`, a standalone .NET 10 isolated proxy in [`proxy/`](proxy/README.md), and GitHub Actions workflows in `.github/workflows/`. See [`proxy/README.md`](proxy/README.md) for the full Managed Identity, SWA linking, and `tracks.flightspotter.org` setup steps.
 
 Because Vite produces static assets (`dist/`) and the API is a separate Azure Functions app (`flightsapi`), you have two main pieces to deploy and wire together.
 
