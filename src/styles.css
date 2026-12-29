@@ -763,6 +763,13 @@ body,
   color: var(--text);
 }
 
+.ft-flight-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
 .ft-flight-card:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: -2px;

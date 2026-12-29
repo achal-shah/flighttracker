@@ -8,6 +8,7 @@ export interface FlightPosition {
 
 export interface FlightPayload {
   ModeSCode: string;
+  IcaoType?: string | null;
   Location: string;
   FlightNumber: string;
   Positions: FlightPosition[];
@@ -28,6 +29,7 @@ export interface ProcessedFlight {
   color: string;
   displayName: string;
   modeSCode: string;
+  icaoType: string;
   location: string;
   flightNumber: string;
   positions: FlightPosition[];
