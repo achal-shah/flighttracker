@@ -70,6 +70,7 @@ export function processFlights(rawFlights: FlightPayload[]): ProcessedFlight[] {
 
     const flightNumber = (flight.FlightNumber ?? '').trim();
     const modeSCode = (flight.ModeSCode ?? '').trim();
+    const icaoType = typeof flight.IcaoType === 'string' ? flight.IcaoType.trim() : '';
     const displayName = flightNumber || modeSCode.toUpperCase() || `Flight ${index + 1}`;
     const id = `${modeSCode || 'nomodes'}-${flightNumber || 'noflight'}-${flight.FirstSeenTimestamp || index}`;
 
@@ -78,6 +79,7 @@ export function processFlights(rawFlights: FlightPayload[]): ProcessedFlight[] {
       color: TRACK_COLORS[index % TRACK_COLORS.length],
       displayName,
       modeSCode,
+      icaoType,
       location: flight.Location ?? '',
       flightNumber,
       positions: validPositions,

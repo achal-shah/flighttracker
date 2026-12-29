@@ -38,6 +38,11 @@ export function FlightDetailPanel({
           <div>
             <h2>{flight.displayName}</h2>
             <div className="ft-detail-meta">
+              {flight.icaoType && (
+                <span className="ft-badge" title="Aircraft type">
+                  {flight.icaoType.toUpperCase()}
+                </span>
+              )}
               {flight.modeSCode && <span className="ft-badge">{flight.modeSCode.toUpperCase()}</span>}
               <span>{flight.positions.length} {flight.positions.length === 1 ? 'position' : 'positions'}</span>
               <span>Duration: {formatDuration(flight.durationSeconds)}</span>

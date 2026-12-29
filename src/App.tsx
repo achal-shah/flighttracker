@@ -340,7 +340,7 @@ function TrackerView({ locationId, daysAgo, onNavigate }: TrackerViewProps) {
                   fill="currentColor"
                 />
               </svg>
-              <span>Flight Tracker</span>
+              <span>Tracked Flights</span>
             </a>
             <div className="ft-brand-actions">
               <button
@@ -626,8 +626,17 @@ function TrackerView({ locationId, daysAgo, onNavigate }: TrackerViewProps) {
                         <strong>{flight.displayName}</strong>
                       )}
                     </span>
-                    {flight.modeSCode && (
-                      <span className="ft-badge">{flight.modeSCode.toUpperCase()}</span>
+                    {(flight.icaoType || flight.modeSCode) && (
+                      <span className="ft-flight-badges">
+                        {flight.icaoType && (
+                          <span className="ft-badge" title="Aircraft type">
+                            {flight.icaoType.toUpperCase()}
+                          </span>
+                        )}
+                        {flight.modeSCode && (
+                          <span className="ft-badge">{flight.modeSCode.toUpperCase()}</span>
+                        )}
+                      </span>
                     )}
                   </div>
                   <div className="ft-flight-card-meta">
