@@ -21,6 +21,13 @@ import {
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
 const LABELED_HOURS = new Set([0, 6, 12, 18, 23]);
 const AUTO_REFRESH_SECONDS = 60;
+const MOBILE_MEDIA_QUERY = '(max-width: 820px)';
+
+function getIsMobileViewport(): boolean {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia(MOBILE_MEDIA_QUERY).matches
+    : false;
+}
 
 export function App() {
   const [pathname, setPathname] = useState<string>(() => window.location.pathname);
@@ -96,9 +103,32 @@ function TrackerView({ locationId, daysAgo, onNavigate }: TrackerViewProps) {
 
   const [showWaypoints, setShowWaypoints] = useState(false);
   const [showLabels, setShowLabels] = useState(true);
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [isMobile, setIsMobile] = useState<boolean>(getIsMobileViewport);
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(() => !getIsMobileViewport());
   const [centerTrigger, setCenterTrigger] = useState(0);
   const [fitAllTrigger, setFitAllTrigger] = useState(0);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mediaQuery = window.matchMedia(MOBILE_MEDIA_QUERY);
+    const handleChange = (event: MediaQueryListEvent) => {
+      setIsMobile(event.matches);
+      setSidebarOpen(!event.matches);
+    };
+    mediaQuery.addEventListener('change', handleChange);
+    return () => mediaQuery.removeEventListener('change', handleChange);
+  }, []);
+
+  useEffect(() => {
+    if (!isMobile || !sidebarOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setSidebarOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isMobile, sidebarOpen]);
 
   useEffect(() => {
     setLocationInput(locationId);
@@ -262,6 +292,19 @@ function TrackerView({ locationId, daysAgo, onNavigate }: TrackerViewProps) {
     });
   }, []);
 
+  const handleSelectFlightFromList = useCallback(
+    (flightId: string) => {
+      if (isMobile) {
+        setSelectedFlightId(flightId);
+        setSelectedPositionIndex(null);
+        setSidebarOpen(false);
+        return;
+      }
+      handleSelectFlight(flightId);
+    },
+    [isMobile, handleSelectFlight],
+  );
+
   const handleSelectPosition = useCallback((flightId: string, positionIndex: number) => {
     setSelectedFlightId(flightId);
     setSelectedPositionIndex(positionIndex);
@@ -366,6 +409,15 @@ function TrackerView({ locationId, daysAgo, onNavigate }: TrackerViewProps) {
                 aria-label="Refresh flight data"
               >
                 &#x21bb;
+              </button>
+              <button
+                type="button"
+                className="ft-icon-btn ft-mobile-close-btn"
+                onClick={() => setSidebarOpen(false)}
+                title="Close panel and return to map"
+                aria-label="Close panel and return to map"
+              >
+                &times;
               </button>
             </div>
           </div>
@@ -599,11 +651,11 @@ function TrackerView({ locationId, daysAgo, onNavigate }: TrackerViewProps) {
                   tabIndex={0}
                   className={`ft-flight-card ${isSelected ? 'is-selected' : ''}`}
                   aria-current={isSelected ? 'true' : undefined}
-                  onClick={() => handleSelectFlight(flight.id)}
+                  onClick={() => handleSelectFlightFromList(flight.id)}
                   onKeyDown={(e) => {
                     if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
                       e.preventDefault();
-                      handleSelectFlight(flight.id);
+                      handleSelectFlightFromList(flight.id);
                     }
                   }}
                 >
